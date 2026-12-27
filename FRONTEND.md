@@ -56,3 +56,29 @@ Runs the backend profiling endpoint and displays a full dataset health report: q
 1. `src/pages/Profile.jsx` — full page
 2. `src/components/charts/FrequencyBarChart.jsx` — Recharts bar chart for column value counts
 3. `src/components/ColumnDrawer.jsx` — slide-in detail panel
+
+
+# Stage 4 — Clean Page
+
+## What
+
+Displays cleaning recommendations per issue type, lets the user pick a strategy, preview the change, apply it, and undo it. Shows operation history.
+
+## What it does
+
+- Tabs for each issue type: Missing Numerical, Missing Categorical, Outliers, Duplicates, Skewed, Low Variance, Negative Values, Type Inconsistency, Imbalanced
+- Each tab fetches recommendations for that issue type and shows affected columns
+- Select a column → select a strategy → Preview → Apply
+- Undo last operation
+- History panel showing all applied operations
+- Marks stage `completed` on first apply
+
+## Where used
+
+`/clean` route.
+
+## Files in this stage
+
+1. `src/pages/Clean.jsx` — full page
+
+
