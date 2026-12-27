@@ -212,7 +212,10 @@ export default function Clean() {
     if (!sessionId) return;
     try {
       const data = await cleanAPI.history(sessionId);
-      setHistory(data?.operations ?? data ?? []);
+      const list = Array.isArray(data?.operations) ? data.operations
+                 : Array.isArray(data?.history) ? data.history
+                 : Array.isArray(data) ? data : [];
+      setHistory(list);
     } catch {
       /* silent */
     }

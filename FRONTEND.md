@@ -106,3 +106,74 @@ Applies mathematical and structural transformations to columns, including scalin
 ## Files in this stage
 
 1. `src/pages/Transform.jsx` — Full page implementation.
+
+
+
+
+# Stage 6 — EDA Page
+
+## What
+
+Performs exploratory data analysis (EDA) on the live working dataset through five analysis modes:
+
+- Univariate Analysis
+- Bivariate Analysis
+- Time Series Analysis
+- Multivariate Analysis
+- Ask a Question
+
+The page also includes a shared filter bar, an auto-loading AI insights panel, and a history drawer, all integrated with the `/api/eda/*` backend endpoints.
+
+## What it does
+
+- **Column Detection:** Identifies numerical, categorical, and datetime columns from the dataset, using profiling results for more accurate detection when available.
+- **Analysis Modes:** Allows users to select columns and perform different types of exploratory data analysis.
+- **Automatic Fetching:** Supports automatic analysis requests with debouncing to reduce unnecessary API calls.
+- **Race Condition Prevention:** Prevents outdated responses from overwriting results from newer requests.
+- **Filter Bar:** Applies active filters to every analysis and question.
+- **Visualization:** Displays statistical cards, charts, and tables for analysis results.
+- **AI Insights Panel:** Automatically loads AI-generated insights about the dataset.
+- **History Drawer:** Provides access to previous analysis results.
+- **Stage Tracking:** Marks the stage as `completed` after the first successful analysis and unlocks the Statistics stage.
+
+## Where it's used
+
+`/eda` route, accessible from the sidebar once a dataset has been uploaded.
+
+## Files in this stage
+
+1. `src/utils/format.js`
+2. `src/hooks/useColumns.js`
+3. `src/components/charts/HistogramChart.jsx`
+4. `src/components/charts/BoxPlotChart.jsx`
+5. `src/components/charts/ScatterPlotChart.jsx`
+6. `src/components/charts/CorrelationHeatmap.jsx`
+7. `src/components/charts/EdaCharts.jsx`
+8. `src/components/eda/shared.jsx`
+9. `src/components/eda/FilterBar.jsx`
+10. `src/components/eda/UnivariateTab.jsx`
+11. `src/components/eda/BivariateTab.jsx`
+12. `src/components/eda/TimeSeriesTab.jsx`
+13. `src/components/eda/MultivariateTab.jsx`
+14. `src/components/eda/QuestionTab.jsx`
+15. `src/components/eda/InsightsPanel.jsx`
+16. `src/components/eda/HistoryDrawer.jsx`
+17. `src/pages/EDA.jsx`
+
+## Existing Files — No Changes Required
+
+- `App.jsx`
+- `api/api.js`
+- `SessionContext.jsx`
+
+Stages 1 and 2 already provide the required API exports and stage-status structure:
+
+- `profileAPI.getResult`
+- `edaAPI.*`
+- Stage statuses: `pending`, `in_progress`, and `completed`
+
+The EDA page uses these existing interfaces without requiring additional changes.
+
+
+
+
