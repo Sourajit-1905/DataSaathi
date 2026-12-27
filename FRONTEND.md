@@ -82,3 +82,27 @@ Displays cleaning recommendations per issue type, lets the user pick a strategy,
 1. `src/pages/Clean.jsx` — full page
 
 
+
+# Stage 5 — Transform Page
+
+## What
+
+Applies mathematical and structural transformations to columns, including scaling, encoding, binning, log transformations, formula-based derived columns, and ML exclusion flags.
+
+## What it does
+
+- **Recommendations Panel:** AI-suggested transformations for individual columns.
+- **Transform Selector:** Allows users to choose the transformation type, target column, and required options.
+- **Preview:** Displays a preview of the transformation before applying it.
+- **Undo:** Allows users to undo the last applied transformation.
+- **History Panel:** Maintains a history of applied transformations.
+- **Formula Input:** Supports formula-based derived columns with column name autocomplete.
+- **Stage Tracking:** Marks the stage as `completed` upon the first successful transformation.
+
+## Where it's used
+
+`/transform` route.
+
+## Files in this stage
+
+1. `src/pages/Transform.jsx` — Full page implementation.
