@@ -36,7 +36,8 @@ export const profileAPI = {
 };
 
 export const cleanAPI = {
-    recommend: (sid, issueType) => client.get(`/clean/${sid}/recommend/${issueType}`),
+    issues: (sid) => client.get(`/clean/${sid}/issues`),
+    recommend: (sid, body) => client.post(`/clean/${sid}/recommend`, body),
     preview: (sid, body) => client.post(`/clean/${sid}/preview`, body),
     apply: (sid, body) => client.post(`/clean/${sid}/apply`, body),
     undo: (sid) => client.post(`/clean/${sid}/undo`),
@@ -44,7 +45,7 @@ export const cleanAPI = {
 };
 
 export const transformAPI = {
-    recommend: (sid) => client.get(`/transform/${sid}/recommend`),
+    recommend: (sid, column) => client.get(`/transform/${sid}/recommend`, { params: { column } }),
     preview: (sid, body) => client.post(`/transform/${sid}/preview`, body),
     apply: (sid, body) => client.post(`/transform/${sid}/apply`, body),
     undo: (sid) => client.post(`/transform/${sid}/undo`),

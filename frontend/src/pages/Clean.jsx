@@ -2,13 +2,12 @@ import { useState, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
-  Eraser,
   RotateCcw,
   ArrowRight,
   Play,
   Eye,
+  Sparkles,
   CheckCircle2,
-  AlertCircle,
   Info,
   Clock,
 } from "lucide-react";
@@ -17,85 +16,102 @@ import { useSession } from "../context/SessionContext";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorMessage from "../components/ErrorMessage";
 
-const ISSUE_TYPES = [
-  {
-    key: "missing_numerical",
-    label: "Missing (num)",
-    strategies: ["mean", "median", "mode", "knn", "drop_rows", "flag_only"],
-  },
-  {
-    key: "missing_categorical",
-    label: "Missing (cat)",
-    strategies: ["mode", "constant", "drop_rows", "flag_only"],
-  },
-  {
-    key: "outliers",
-    label: "Outliers",
-    strategies: [
-      "cap_iqr",
-      "cap_zscore",
-      "drop_rows",
-      "log_transform",
-      "flag_only",
-    ],
-  },
-  { key: "duplicates", label: "Duplicates", strategies: ["drop_duplicates"] },
-  {
-    key: "skewed",
-    label: "Skewed",
-    strategies: ["log", "sqrt", "box_cox", "yeo_johnson"],
-  },
-  {
-    key: "low_variance",
-    label: "Low Variance",
-    strategies: ["drop_column", "flag_only"],
-  },
-  {
-    key: "negative_values",
-    label: "Negative values",
-    strategies: ["abs_value", "set_zero", "set_nan", "drop_rows", "flag_only"],
-  },
-  {
-    key: "type_inconsistency",
-    label: "Type issues",
-    strategies: ["coerce_numeric", "coerce_datetime", "drop_rows", "flag_only"],
-  },
-  { key: "imbalanced", label: "Imbalanced", strategies: ["flag_only"] },
-];
+// Mirrors backend VALID_STRATEGIES exactly (routers/clean.py)
+const STRATEGIES = {
+  missing_numerical: ["mean", "median", "constant", "drop_rows", "drop_column"],
+  missing_categorical: ["mode", "constant", "drop_rows", "drop_column"],
+  duplicates: ["drop_duplicates", "none"],
+  outliers: ["iqr_cap", "zscore_cap", "drop_rows", "keep"],
+  type_conversion: ["to_numeric", "to_datetime"],
+  string_standardisation: ["trim_whitespace", "lowercase", "titlecase"],
+  constant_columns: ["drop_column"],
+  identifier_columns: ["drop_column"],
+  negative_values: [
+    "keep",
+    "set_zero",
+    "set_nan",
+    "drop_rows",
+    "abs_value",
+    "flag_only",
+  ],
+};
+
+const LABELS = {
+  missing_numerical: "Missing (numerical)",
+  missing_categorical: "Missing (categorical)",
+  duplicates: "Duplicates",
+  outliers: "Outliers",
+  type_conversion: "Type issues",
+  string_standardisation: "String formatting",
+  constant_columns: "Constant columns",
+  identifier_columns: "Identifier columns",
+  negative_values: "Negative values",
+};
 
 const STRATEGY_LABELS = {
   mean: "Fill with mean",
   median: "Fill with median",
   mode: "Fill with mode",
-  knn: "KNN imputation",
+  constant: "Fill with a constant value",
   drop_rows: "Drop affected rows",
-  flag_only: "Flag only (add column)",
-  constant: "Fill with constant",
-  cap_iqr: "Cap at IQR bounds",
-  cap_zscore: "Cap at Z-score bounds",
-  log_transform: "Log transform",
+  drop_column: "Drop the column",
   drop_duplicates: "Drop duplicate rows",
-  log: "Log transform",
-  sqrt: "Square root",
-  box_cox: "Box-Cox",
-  yeo_johnson: "Yeo-Johnson",
-  drop_column: "Drop column",
-  abs_value: "Absolute value",
+  none: "Do nothing",
+  iqr_cap: "Cap at IQR bounds",
+  zscore_cap: "Cap at Z-score bounds",
+  keep: "Keep as is",
+  to_numeric: "Convert to numeric",
+  to_datetime: "Convert to datetime",
+  trim_whitespace: "Trim whitespace",
+  lowercase: "Lowercase",
+  titlecase: "Title Case",
   set_zero: "Set to zero",
   set_nan: "Set to NaN (then impute)",
-  coerce_numeric: "Coerce to numeric",
-  coerce_datetime: "Coerce to datetime",
+  abs_value: "Absolute value",
+  flag_only: "Flag only (add indicator column)",
 };
 
-function Badge({ count }) {
-  if (!count) return null;
+const ISSUE_ORDER = [
+  "missing_numerical",
+  "missing_categorical",
+  "duplicates",
+  "outliers",
+  "negative_values",
+  "type_conversion",
+  "string_standardisation",
+  "constant_columns",
+  "identifier_columns",
+];
+
+// Pull a display name + the rest of an issue item's fields, whatever shape it is.
+function itemName(item) {
+  if (typeof item === "string") return item;
+  return item?.column ?? item?.name ?? JSON.stringify(item).slice(0, 40);
+}
+function itemFacts(item) {
+  if (typeof item !== "object" || item === null) return [];
+  return Object.entries(item).filter(([k]) => k !== "column" && k !== "name");
+}
+
+function IssueChip({ item, selected, onClick }) {
+  const facts = itemFacts(item).slice(0, 3);
   return (
-    <span
-      className="ml-1.5 inline-flex items-center justify-center h-4 min-w-[1rem] px-1
-                     rounded-full bg-orange-100 text-orange-700 text-xs font-bold"
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+        selected
+          ? "border-blue-500 bg-blue-50 text-blue-700"
+          : "border-gray-200 text-gray-600 hover:border-blue-300 hover:bg-gray-50"
+      }`}
     >
-      {count}
-    </span>
+      <div className="font-medium">{itemName(item)}</div>
+      {facts.length > 0 && (
+        <div className="mt-0.5 text-xs text-gray-400">
+          {facts.map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join(" · ")}
+        </div>
+      )}
+    </button>
   );
 }
 
@@ -105,66 +121,81 @@ function HistoryItem({ op }) {
       <CheckCircle2 className="h-4 w-4 text-green-500 flex-shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-gray-800">
-          {op.issue_type?.replace(/_/g, " ")} — {op.column ?? "dataset"}
+          {LABELS[op.issue_type] ?? op.issue_type?.replace(/_/g, " ")}
+          {op.column && <span className="text-gray-500"> — {op.column}</span>}
         </p>
         <p className="text-xs text-gray-500">
           {STRATEGY_LABELS[op.strategy] ?? op.strategy}
-          {op.timestamp && (
+          {op.rows_before != null && op.rows_before !== op.rows_after && (
             <span className="ml-2 text-gray-400">
-              {new Date(op.timestamp).toLocaleTimeString()}
+              {op.rows_before}→{op.rows_after} rows
+            </span>
+          )}
+          {op.cols_before != null && op.cols_before !== op.cols_after && (
+            <span className="ml-2 text-gray-400">
+              {op.cols_before}→{op.cols_after} cols
             </span>
           )}
         </p>
-        {op.warning && (
-          <p className="text-xs text-yellow-600 mt-0.5">{op.warning}</p>
-        )}
       </div>
     </div>
   );
 }
 
-function PreviewTable({ before, after, columns }) {
-  if (!before?.length || !after?.length) return null;
-  const cols = columns ?? Object.keys(before[0] ?? {});
+function PreviewBlock({ preview }) {
+  if (!preview) return null;
+  if (preview.note) {
+    return (
+      <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-500">
+        {preview.note}
+      </p>
+    );
+  }
+  const before = preview.before,
+    after = preview.after;
+  if (!Array.isArray(before) || !Array.isArray(after)) {
+    return (
+      <pre className="overflow-x-auto rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
+        {JSON.stringify(preview, null, 2)}
+      </pre>
+    );
+  }
+  const cols = Object.keys(before[0] ?? {});
   return (
-    <div className="mt-3 grid grid-cols-2 gap-3">
-      {["Before", "After"].map((label, si) => {
-        const rows = si === 0 ? before : after;
-        return (
-          <div key={label}>
-            <p className="text-xs font-medium text-gray-500 mb-1">{label}</p>
-            <div className="overflow-x-auto rounded-lg border border-gray-200">
-              <table className="table-base text-xs">
-                <thead>
-                  <tr>
+    <div className="grid grid-cols-2 gap-3">
+      {[
+        ["Before", before],
+        ["After", after],
+      ].map(([label, rows]) => (
+        <div key={label}>
+          <p className="text-xs font-medium text-gray-500 mb-1">{label}</p>
+          <div className="overflow-x-auto rounded-lg border border-gray-200">
+            <table className="table-base text-xs">
+              <thead>
+                <tr>
+                  {cols.map((c) => (
+                    <th key={c}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice(0, 5).map((row, i) => (
+                  <tr key={i}>
                     {cols.map((c) => (
-                      <th key={c}>{c}</th>
+                      <td
+                        key={c}
+                        className={row[c] == null ? "text-gray-300 italic" : ""}
+                      >
+                        {row[c] == null ? "null" : String(row[c]).slice(0, 25)}
+                      </td>
                     ))}
                   </tr>
-                </thead>
-                <tbody>
-                  {rows.slice(0, 5).map((row, i) => (
-                    <tr key={i}>
-                      {cols.map((c) => (
-                        <td
-                          key={c}
-                          className={
-                            row[c] == null ? "text-gray-300 italic" : ""
-                          }
-                        >
-                          {row[c] == null
-                            ? "null"
-                            : String(row[c]).slice(0, 30)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
-        );
-      })}
+        </div>
+      ))}
     </div>
   );
 }
@@ -173,11 +204,15 @@ export default function Clean() {
   const { sessionId, updateStageStatus } = useSession();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState(0);
-  const [recs, setRecs] = useState({});
-  const [recsLoading, setRecsLoading] = useState(false);
-  const [selColumn, setSelColumn] = useState("");
-  const [selStrategy, setSelStrategy] = useState("");
+  const [issues, setIssues] = useState(null); // { issue_type: [...] } from GET /issues
+  const [loadingIssues, setLoadingIssues] = useState(false);
+  const [activeType, setActiveType] = useState("");
+  const [selItem, setSelItem] = useState(null);
+  const [strategy, setStrategy] = useState("");
+  const [fillValue, setFillValue] = useState(0);
+  const [fillValueStr, setFillValueStr] = useState("Unknown");
+  const [rec, setRec] = useState(null);
+  const [recLoading, setRecLoading] = useState(false);
   const [preview, setPreview] = useState(null);
   const [previewLoad, setPreviewLoad] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -186,65 +221,98 @@ export default function Clean() {
   const [error, setError] = useState(null);
   const [hasApplied, setHasApplied] = useState(false);
 
-  const issue = ISSUE_TYPES[activeTab];
-
-  const loadRecs = useCallback(
-    async (issueKey) => {
-      if (!sessionId || recs[issueKey]) return;
-      setRecsLoading(true);
-      setError(null);
-      try {
-        const data = await cleanAPI.recommend(sessionId, issueKey);
-        setRecs((prev) => ({
-          ...prev,
-          [issueKey]: data?.recommendations ?? data ?? [],
-        }));
-      } catch (err) {
-        setError(err.error ?? "Could not load recommendations.");
-      } finally {
-        setRecsLoading(false);
-      }
-    },
-    [sessionId, recs],
-  );
+  const loadIssues = useCallback(async () => {
+    if (!sessionId) return;
+    setLoadingIssues(true);
+    setError(null);
+    try {
+      const data = await cleanAPI.issues(sessionId);
+      setIssues(data?.issues ?? {});
+      setActiveType(
+        (prev) =>
+          prev ||
+          ISSUE_ORDER.find((t) => (data?.issues?.[t]?.length ?? 0) > 0) ||
+          ISSUE_ORDER[0],
+      );
+    } catch (err) {
+      setError(err.error ?? "Could not load issues.");
+    } finally {
+      setLoadingIssues(false);
+    }
+  }, [sessionId]);
 
   const loadHistory = useCallback(async () => {
     if (!sessionId) return;
     try {
       const data = await cleanAPI.history(sessionId);
-      const list = Array.isArray(data?.operations) ? data.operations
-                 : Array.isArray(data?.history) ? data.history
-                 : Array.isArray(data) ? data : [];
-      setHistory(list);
+      setHistory(Array.isArray(data?.history) ? data.history : []);
     } catch {
       /* silent */
     }
   }, [sessionId]);
 
   useEffect(() => {
-    if (sessionId) {
-      loadRecs(issue.key);
-      loadHistory();
-    }
-  }, [sessionId, activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+    loadIssues();
+    loadHistory();
+  }, [loadIssues, loadHistory]);
 
-  const switchTab = (idx) => {
-    setActiveTab(idx);
-    setSelColumn("");
-    setSelStrategy("");
+  const resetSelection = () => {
+    setSelItem(null);
+    setStrategy("");
+    setRec(null);
     setPreview(null);
     setError(null);
+    setFillValue(0);
+    setFillValueStr("Unknown");
+  };
+  const switchTab = (t) => {
+    setActiveType(t);
+    resetSelection();
+  };
+
+  const isDuplicates = activeType === "duplicates";
+  const columnValue = isDuplicates
+    ? undefined
+    : selItem
+      ? itemName(selItem)
+      : undefined;
+  const canAct = isDuplicates
+    ? Boolean(strategy)
+    : Boolean(selItem && strategy);
+
+  const buildBody = () => {
+    const body = { issue_type: activeType, strategy };
+    if (columnValue) body.column = columnValue;
+    if (strategy === "constant" && activeType === "missing_numerical")
+      body.fill_value = fillValue;
+    if (strategy === "constant" && activeType === "missing_categorical")
+      body.fill_value_str = fillValueStr;
+    return body;
+  };
+
+  const getRecommendation = async () => {
+    setRecLoading(true);
+    try {
+      const data = await cleanAPI.recommend(sessionId, {
+        issue_type: activeType,
+        column: columnValue,
+      });
+      const r = data?.recommendation;
+      setRec(r);
+      if (r?.recommended_strategy) setStrategy(r.recommended_strategy);
+    } catch (err) {
+      toast.error(err.error ?? "Could not get a recommendation.");
+    } finally {
+      setRecLoading(false);
+    }
   };
 
   const handlePreview = async () => {
-    if (!selStrategy) return;
     setPreviewLoad(true);
     setPreview(null);
     try {
-      const body = { issue_type: issue.key, strategy: selStrategy };
-      if (selColumn) body.column = selColumn;
-      const data = await cleanAPI.preview(sessionId, body);
-      setPreview(data);
+      const data = await cleanAPI.preview(sessionId, buildBody());
+      setPreview(data?.preview);
     } catch (err) {
       toast.error(err.error ?? "Preview failed.");
     } finally {
@@ -253,24 +321,14 @@ export default function Clean() {
   };
 
   const handleApply = async () => {
-    if (!selStrategy) return;
     setApplying(true);
     setError(null);
     try {
-      const body = { issue_type: issue.key, strategy: selStrategy };
-      if (selColumn) body.column = selColumn;
-      const data = await cleanAPI.apply(sessionId, body);
-      toast.success(data?.message ?? "Cleaning applied.");
+      const data = await cleanAPI.apply(sessionId, buildBody());
+      toast.success(`Applied: ${STRATEGY_LABELS[strategy] ?? strategy}`);
       if (data?.warning) toast.info(data.warning);
-      setPreview(null);
-      setSelColumn("");
-      setSelStrategy("");
-      setRecs((prev) => {
-        const n = { ...prev };
-        delete n[issue.key];
-        return n;
-      });
-      await loadHistory();
+      resetSelection();
+      await Promise.all([loadIssues(), loadHistory()]);
       if (!hasApplied) {
         setHasApplied(true);
         updateStageStatus("clean", "completed");
@@ -288,8 +346,7 @@ export default function Clean() {
     try {
       await cleanAPI.undo(sessionId);
       toast.success("Last operation undone.");
-      setRecs({});
-      await loadHistory();
+      await Promise.all([loadIssues(), loadHistory()]);
     } catch (err) {
       toast.error(err.error ?? "Nothing to undo.");
     } finally {
@@ -312,15 +369,9 @@ export default function Clean() {
     );
   }
 
-  const issueRecs = recs[issue.key] ?? [];
-  const colOptions =
-    issue.key === "duplicates"
-      ? []
-      : issueRecs.map((r) => r.column ?? r).filter(Boolean);
-  const autoStrategy =
-    issueRecs.find((r) => r.column === selColumn)?.recommended_strategy ??
-    issueRecs.find((r) => r.column === selColumn)?.strategy ??
-    "";
+  const items = issues?.[activeType];
+  const itemList = Array.isArray(items) ? items : [];
+  const dupInfo = !Array.isArray(items) ? items : null; // duplicates comes back as an object
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">
@@ -349,182 +400,199 @@ export default function Clean() {
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 space-y-4">
-          <div className="card p-0 overflow-hidden">
-            <div className="flex overflow-x-auto border-b border-gray-100">
-              {ISSUE_TYPES.map((it, idx) => {
-                const count = (recs[it.key] ?? []).length;
-                return (
-                  <button
-                    key={it.key}
-                    onClick={() => switchTab(idx)}
-                    className={`flex-shrink-0 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap
-                      ${
-                        activeTab === idx
-                          ? "border-blue-600 text-blue-700 bg-blue-50"
-                          : "border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50"
-                      }`}
-                  >
-                    {it.label}
-                    {count > 0 && <Badge count={count} />}
-                  </button>
-                );
-              })}
-            </div>
+      {loadingIssues && (
+        <LoadingSpinner size="sm" label="Scanning for issues…" />
+      )}
+      {error && <ErrorMessage message={error} onRetry={loadIssues} />}
 
-            <div className="p-5 space-y-4">
-              {recsLoading && (
-                <LoadingSpinner size="sm" label="Loading recommendations…" />
-              )}
+      {issues && !loadingIssues && (
+        <div className="grid lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 space-y-4">
+            <div className="card p-0 overflow-hidden">
+              <div className="flex overflow-x-auto border-b border-gray-100">
+                {ISSUE_ORDER.map((t) => {
+                  const list = issues[t];
+                  const count = Array.isArray(list)
+                    ? list.length
+                    : list?.duplicate_count > 0
+                      ? list.duplicate_count
+                      : 0;
+                  return (
+                    <button
+                      key={t}
+                      onClick={() => switchTab(t)}
+                      className={`flex-shrink-0 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap
+                        ${activeType === t ? "border-blue-600 text-blue-700 bg-blue-50" : "border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50"}`}
+                    >
+                      {LABELS[t]}
+                      {count > 0 && (
+                        <span className="ml-1.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-orange-100 px-1 text-xs font-bold text-orange-700">
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-              {!recsLoading &&
-                issueRecs.length === 0 &&
-                issue.key !== "duplicates" && (
+              <div className="p-5 space-y-4">
+                {isDuplicates ? (
+                  <div className="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700">
+                    {dupInfo?.duplicate_count > 0
+                      ? `${dupInfo.duplicate_count.toLocaleString()} duplicate row(s) found.`
+                      : "No duplicate rows found."}
+                  </div>
+                ) : itemList.length === 0 ? (
                   <div className="flex items-center gap-2 text-sm text-green-700 bg-green-50 rounded-lg px-4 py-3">
-                    <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
-                    No issues of this type found in your dataset.
+                    <CheckCircle2 className="h-4 w-4 flex-shrink-0" /> No issues
+                    of this type found.
+                  </div>
+                ) : (
+                  <div>
+                    <label className="label">Affected items</label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {itemList.map((item, i) => (
+                        <IssueChip
+                          key={i}
+                          item={item}
+                          selected={itemName(item) === itemName(selItem)}
+                          onClick={() => {
+                            setSelItem(item);
+                            setStrategy("");
+                            setRec(null);
+                            setPreview(null);
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
                 )}
 
-              {issue.key !== "duplicates" && colOptions.length > 0 && (
-                <div>
-                  <label className="label">Affected column</label>
-                  <select
-                    className="select"
-                    value={selColumn}
-                    onChange={(e) => {
-                      setSelColumn(e.target.value);
-                      setSelStrategy(autoStrategy);
-                      setPreview(null);
-                    }}
-                  >
-                    <option value="">Select a column…</option>
-                    {colOptions.map((col) => {
-                      const rec = issueRecs.find(
-                        (r) => (r.column ?? r) === col,
-                      );
-                      return (
-                        <option key={col} value={col}>
-                          {col}
-                          {rec?.severity ? ` (${rec.severity})` : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-              )}
+                {(selItem || isDuplicates) && (
+                  <>
+                    <div className="flex items-end gap-3 flex-wrap">
+                      <div className="flex-1 min-w-[12rem]">
+                        <label className="label">Strategy</label>
+                        <select
+                          className="select"
+                          value={strategy}
+                          onChange={(e) => {
+                            setStrategy(e.target.value);
+                            setPreview(null);
+                          }}
+                        >
+                          <option value="">Select a strategy…</option>
+                          {(STRATEGIES[activeType] ?? []).map((s) => (
+                            <option key={s} value={s}>
+                              {STRATEGY_LABELS[s] ?? s}
+                              {s === rec?.recommended_strategy
+                                ? " ✓ recommended"
+                                : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        onClick={getRecommendation}
+                        disabled={recLoading}
+                        className="btn-secondary flex items-center gap-1.5 text-sm"
+                      >
+                        <Sparkles className="h-4 w-4" />{" "}
+                        {recLoading ? "Thinking…" : "Get recommendation"}
+                      </button>
+                    </div>
 
-              {(selColumn || issue.key === "duplicates") && (
-                <div>
-                  <label className="label">Cleaning strategy</label>
-                  <select
-                    className="select"
-                    value={selStrategy}
-                    onChange={(e) => {
-                      setSelStrategy(e.target.value);
-                      setPreview(null);
-                    }}
-                  >
-                    <option value="">Select a strategy…</option>
-                    {issue.strategies.map((s) => (
-                      <option key={s} value={s}>
-                        {STRATEGY_LABELS[s] ?? s}
-                        {s === autoStrategy ? " ✓ recommended" : ""}
-                      </option>
-                    ))}
-                  </select>
-                  {selColumn &&
-                    issueRecs.find((r) => r.column === selColumn)
-                      ?.rationale && (
-                      <p className="mt-1.5 text-xs text-gray-500 flex items-start gap-1">
-                        <Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-blue-400" />
-                        {
-                          issueRecs.find((r) => r.column === selColumn)
-                            .rationale
-                        }
+                    {strategy === "constant" &&
+                      activeType === "missing_numerical" && (
+                        <div>
+                          <label className="label">Fill value</label>
+                          <input
+                            type="number"
+                            className="input"
+                            value={fillValue}
+                            onChange={(e) =>
+                              setFillValue(Number(e.target.value))
+                            }
+                          />
+                        </div>
+                      )}
+                    {strategy === "constant" &&
+                      activeType === "missing_categorical" && (
+                        <div>
+                          <label className="label">Fill value</label>
+                          <input
+                            type="text"
+                            className="input"
+                            value={fillValueStr}
+                            onChange={(e) => setFillValueStr(e.target.value)}
+                          />
+                        </div>
+                      )}
+
+                    {rec?.explanation && (
+                      <p className="text-xs text-gray-500 flex items-start gap-1">
+                        <Sparkles className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-blue-400" />{" "}
+                        {rec.explanation}
                       </p>
                     )}
-                </div>
-              )}
 
-              {selStrategy && (
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    onClick={handlePreview}
-                    disabled={previewLoad}
-                    className="btn-secondary flex items-center gap-1.5 text-sm"
-                  >
-                    <Eye className="h-4 w-4" />
-                    {previewLoad ? "Loading…" : "Preview"}
-                  </button>
-                  <button
-                    onClick={handleApply}
-                    disabled={applying}
-                    className="btn-primary flex items-center gap-1.5 text-sm"
-                  >
-                    <Play className="h-4 w-4" />
-                    {applying ? "Applying…" : "Apply"}
-                  </button>
-                </div>
-              )}
-
-              {error && <ErrorMessage message={error} />}
-
-              {previewLoad && (
-                <LoadingSpinner size="sm" label="Generating preview…" />
-              )}
-              {preview && (
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <Eye className="h-4 w-4 text-blue-500" />
-                    <span className="text-sm font-medium text-gray-700">
-                      Change preview (5 rows)
-                    </span>
-                    {preview.rows_affected != null && (
-                      <span className="badge bg-blue-100 text-blue-700">
-                        {preview.rows_affected.toLocaleString()} rows affected
-                      </span>
+                    {canAct && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          onClick={handlePreview}
+                          disabled={previewLoad}
+                          className="btn-secondary flex items-center gap-1.5 text-sm"
+                        >
+                          <Eye className="h-4 w-4" />{" "}
+                          {previewLoad ? "Loading…" : "Preview"}
+                        </button>
+                        <button
+                          onClick={handleApply}
+                          disabled={applying}
+                          className="btn-primary flex items-center gap-1.5 text-sm"
+                        >
+                          <Play className="h-4 w-4" />{" "}
+                          {applying ? "Applying…" : "Apply"}
+                        </button>
+                      </div>
                     )}
-                  </div>
-                  <PreviewTable
-                    before={preview.before}
-                    after={preview.after}
-                    columns={
-                      preview.columns ?? (selColumn ? [selColumn] : undefined)
-                    }
-                  />
-                </div>
+
+                    {previewLoad && (
+                      <LoadingSpinner size="sm" label="Generating preview…" />
+                    )}
+                    <PreviewBlock preview={preview} />
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="card p-0 overflow-hidden self-start">
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
+              <Clock className="h-4 w-4 text-gray-400" />
+              <h3 className="font-semibold text-gray-800 text-sm">
+                History
+                {history.length > 0 && (
+                  <span className="ml-1.5 text-gray-400 font-normal">
+                    ({history.length})
+                  </span>
+                )}
+              </h3>
+            </div>
+            <div className="px-4 py-2 max-h-96 overflow-y-auto">
+              {history.length === 0 ? (
+                <p className="text-xs text-gray-400 py-4 text-center">
+                  No operations yet.
+                </p>
+              ) : (
+                [...history]
+                  .reverse()
+                  .map((op, i) => <HistoryItem key={i} op={op} />)
               )}
             </div>
           </div>
         </div>
-
-        <div className="card p-0 overflow-hidden self-start">
-          <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
-            <Clock className="h-4 w-4 text-gray-400" />
-            <h3 className="font-semibold text-gray-800 text-sm">
-              History
-              {history.length > 0 && (
-                <span className="ml-1.5 text-gray-400 font-normal">
-                  ({history.length})
-                </span>
-              )}
-            </h3>
-          </div>
-          <div className="px-4 py-2 max-h-96 overflow-y-auto">
-            {history.length === 0 ? (
-              <p className="text-xs text-gray-400 py-4 text-center">
-                No operations yet.
-              </p>
-            ) : (
-              [...history]
-                .reverse()
-                .map((op, i) => <HistoryItem key={i} op={op} />)
-            )}
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
