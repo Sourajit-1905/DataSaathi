@@ -62,6 +62,7 @@ export const edaAPI = {
 export const statsAPI = {
     recommend: (sid, body) => client.post(`/stats/${sid}/recommend`, body),
     run: (sid, body) => client.post(`/stats/${sid}/run`, body),
+    question: (sid, body) => client.post(`/stats/${sid}/question`, body),
     history: (sid) => client.get(`/stats/${sid}/history`),
 };
 

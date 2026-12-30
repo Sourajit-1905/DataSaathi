@@ -177,3 +177,41 @@ The EDA page uses these existing interfaces without requiring additional changes
 
 
 
+# Stage 7 — Statistics Page
+
+## What this stage is
+
+The Statistics Page allows users to perform statistical hypothesis testing on the current working dataset. It provides research-question-based test recommendations, dynamic test configuration, assumption validation, statistical results, and interpretation.
+
+## What it does
+
+- Allows users to select a research question and multiple relevant columns.
+- Recommends an appropriate statistical test with:
+  - Test recommendation rationale
+  - Assumption pre-checks
+- Supports 21 valid statistical tests.
+- Allows users to manually select any supported statistical test.
+- Dynamically displays the exact required input fields based on the selected test.
+- Executes the selected statistical test on the working dataset.
+- Displays statistical results, including:
+  - Test statistic
+  - P-value
+  - Effect size
+  - Plain-English interpretation
+  - Statistical assumption checks
+- Maintains a history of previously executed statistical tests.
+
+## Where it's used
+
+- **Research Question Selection:** Helps users identify an appropriate statistical test based on their research objective.
+- **Test Recommendation:** Suggests suitable tests with supporting rationale and assumption pre-checks.
+- **Dynamic Test Configuration:** Generates test-specific input fields according to the selected statistical test.
+- **Statistical Testing:** Executes hypothesis tests on the current working dataset.
+- **Result Interpretation:** Presents statistical findings in an understandable format.
+- **Test History:** Allows users to review previously executed statistical analyses.
+
+## Files in this stage
+
+1. `src/api/api.js` — `statsAPI` fix
+2. `src/pages/Stats.jsx` — Full Statistics Page
+
