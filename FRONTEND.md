@@ -215,3 +215,26 @@ The Statistics Page allows users to perform statistical hypothesis testing on th
 1. `src/api/api.js` — `statsAPI` fix
 2. `src/pages/Stats.jsx` — Full Statistics Page
 
+
+
+
+# Stage 8 — NLP Page
+
+## What this stage is
+
+This stage introduces the NLP analysis page for exploring text-based columns in the uploaded dataset.
+
+## What it does
+
+- Automatically detects text columns.
+- Provides a column selector.
+- Offers a tabbed analysis picker covering all 20 analysis types.
+- Displays the appropriate options for each analysis type.
+- Includes a question box for semantic search.
+- Displays an insights panel.
+- Maintains analysis history.
+
+## Files in this stage
+
+1. `src/api/api.js` — `nlpAPI` fix
+2. `src/pages/NLP.jsx` — Full NLP page

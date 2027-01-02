@@ -70,7 +70,7 @@ export const nlpAPI = {
     detectColumns: (sid) => client.get(`/nlp/${sid}/detect-columns`),
     run: (sid, body) => client.post(`/nlp/${sid}/run`, body),
     question: (sid, body) => client.post(`/nlp/${sid}/question`, body),
-    insights: (sid) => client.get(`/nlp/${sid}/insights`),
+    insights: (sid, column) => client.get(`/nlp/${sid}/insights`, { params: { column } }),
     history: (sid) => client.get(`/nlp/${sid}/history`),
 };
 
